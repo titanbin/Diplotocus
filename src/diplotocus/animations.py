@@ -46,8 +46,11 @@ def flatten_frame_data(data):
     if data.dtype != object:
         return np.ravel(data)
 
-    if data.size == 0:
+    if data.size == 0 or (len(data) == 1 and data[0] == None):
         return np.array([], dtype=float)
+
+    if data.size == 1:
+        return data
 
     rows = [np.asarray(row) for row in data]
     return np.concatenate(rows)
@@ -57,6 +60,7 @@ def unwrap_scalar(data):
         return data.reshape(()).item()
     return data
 
+_not_one_to_one_kwargs = ['bins','colors']
 #___________________________________
 # Plot Objects classes
 #___________________________________
@@ -171,7 +175,14 @@ class plotObject:
         self.check_transforms(x)
 
     def resize_kwargs(self,kwargs,idx):
+        #This function is used to resize kwargs that have a 1:1 link to the data
+        #(i.e. each data point has a unique property). We check if the len of each
+        #kwarg matches the len of the data points, if so we assume they are linked.
+        #This assumption might be wrong for some kwargs that we know are not 1:1 linked
+        #so we also check for this.
         for key in kwargs:
+            if key in _not_one_to_one_kwargs:
+                continue
             kwarg = kwargs[key]
             if isinstance(kwarg,(list,np.ndarray)) and len(kwarg) == len(self.x):
                 if idx is None:
@@ -187,11 +198,6 @@ class plotObject:
         data_y = to_np_array(self.y)
 
         i_min,i_max = -1,-1
-
-        #if 'alpha' in kwargs:
-            #alpha = to_np_array(kwargs['alpha'])
-            #if np.sum(alpha) == 0:
-                #kwargs['alpha'] = 1
 
         for anim in self.anims:
             if anim['name'] != 'sample':
@@ -294,8 +300,10 @@ class plotObject:
         
         if self.function is not None:
             data_x = flatten_frame_data(data_x)
-            data_y = flatten_frame_data(data_y)            
+            data_y = flatten_frame_data(data_y)
             for key in kwargs:
+                if key in _not_one_to_one_kwargs:
+                    continue
                 kwargs[key] = flatten_frame_data(kwargs[key])
                 kwargs[key] = unwrap_scalar(kwargs[key])
             self.function(data_x,data_y,x,kwargs)
@@ -305,6 +313,12 @@ class plotObject:
             _x = anim['duration'] - (x - anim['delay'])
         else:
             _x = x - anim['delay']
+        t = self.get_t_from_x({
+            'delay':0,
+            'duration':anim['duration'],
+            'easing':anim['easing']
+        },_x)
+        _x = int(t*anim['duration'])
         if type(anim['min']) == str and anim['min'] == 'start':
             i_min = 0
         else:
@@ -1420,6 +1434,36 @@ class axis_alpha(plotObject):
                 leg.get_frame().set_alpha(alpha)
                 for txt in leg.get_texts():
                     txt.set_alpha(alpha)
+
+class fig_suptitle(plotObject):
+    """
+    Set the suptitle of the figure
+
+    Parameters
+    ----------
+    t : str
+        The text value for the title
+    y : float, optional
+        The y position of the title
+    easing : callable, optional
+        Easing function
+    axis : matplotlib.axes.Axes, optional
+        Axis to plot on
+    """
+    def __init__(self,t,y=None,easing=None,axis=None,*args,**kwargs):
+        super().__init__(axis=axis,*args, **kwargs)
+        self.kwargs['t'] = t
+        self.kwargs['y'] = y
+
+    def init(self):
+        pass
+
+    def function(self,data_x,data_y,x,kwargs):
+        kwargs['animated'] = False
+
+        if isinstance(kwargs['y'],np.ndarray) and len(kwargs['y']) == 0:
+            del kwargs['y']
+        self.tl.fig.suptitle(**kwargs)
 
 class fig_width_ratio(plotObject):
     """
@@ -3730,9 +3774,15 @@ class contourf(plotObject):
         self._x = x
         self._y = y
         if self._x is None:
-            self._x = range(z.shape[0])
+            if 'extent' in kwargs:
+                self._x = np.linspace(kwargs['extent'][0],kwargs['extent'][1],z.shape[0])
+            else:
+                self._x = range(z.shape[0])
         if self._y is None:
-            self._y = range(z.shape[1])
+            if 'extent' in kwargs:
+                self._y = np.linspace(kwargs['extent'][2],kwargs['extent'][3],z.shape[1])
+            else:
+                self._y = range(z.shape[1])
         self._x = np.array(self._x)
         self._y = np.array(self._y)
         self.init_shape = z.shape
@@ -3919,7 +3969,7 @@ class text(plotObject):
     def anim_function(self,x,kwargs):
         s = self.string
         for anim in self.anims:
-            if anim['name'] not in ['draw','sequence']:
+            if anim['name'] not in ['draw','sequence','math']:
                 continue
             t = self.get_t_from_x(anim,x)
             if anim['name'] == 'sequence':
@@ -3933,6 +3983,12 @@ class text(plotObject):
                 else:
                     i_max = min(round(t*len(s)),len(s))
                 s = s[:i_max]
+            if anim['name'] == 'math':
+                _x = min(x,anim['duration'] + anim['delay'])
+                t = self.get_t_from_x(anim,_x)
+                t = np.clip(t,0,1)
+                current = anim['func'](t)
+                s = current
 
         data_x = self.x
         data_y = self.y

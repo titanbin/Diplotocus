@@ -4,7 +4,7 @@ Welcome to diplotocus' documentation!
 .. raw:: html
 
    <center>
-   <video width="700" height="394" autoplay muted playsinline>
+   <video width="100%" autoplay muted playsinline>
        <source src="_static/logo.mp4" type="video/mp4">
    </video>
    </center>
@@ -50,7 +50,7 @@ Here's a quick example of the syntax of diplotocus:
 .. raw:: html
 
    <center>
-   <video width="640" height="360" autoplay loop muted playsinline>
+   <video width="100%" autoplay loop muted playsinline>
        <source src="_static/demo.mp4" type="video/mp4">
    </video>
    </center>
