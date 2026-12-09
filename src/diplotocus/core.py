@@ -375,15 +375,16 @@ class Timeline:
         if not self.quiet:
             update = status_message("Rendering video...", "Saved video " + video_fn)
         if not prerendered:
+            cwd = os.getcwd()
             self.timeline_str = ''
             for i in range(self.x):
                 self.timeline_str += 'file \'' + self.name + '_{}.png\'\n'.format(i)
                 self.timeline_str += 'duration {}\n'.format(1/fps/speed)
             self.timeline_str += 'file \'' + self.name + '_{}.png\'\n'.format(i)
             self.timeline_str += 'duration {}\n'.format(1/fps/speed)
-            with open(self.name + '/' + self.name + '.txt','w+') as f:
+            with open(cwd + '/' + self.name + '/' + self.name + '.txt','w+') as f:
                 f.write(self.timeline_str)
-        sequence_fn = self.name + '/' + self.name  + '.txt'
+        sequence_fn = cwd + '/' + self.name + '/' + self.name  + '.txt'
 
         ffmpeg_flags = '-hide_banner -loglevel error -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2"'
 
